@@ -185,8 +185,8 @@ async function extract(h: Harvest, plan: Plan, meter: Meter, windowDays: number,
     schema: ExtractSchema,
     system: [
       "You extract company-specific buying signals from news and forum records.",
-      "Return one event per record ONLY when a specific, named company is the subject of the event described by the trigger. Skip listicles, market reports, opinion pieces, and records about the product's own vendor.",
-      "quote: copy a short exact phrase (5-25 words) from the record that proves the event. Copy it character for character; do not paraphrase.",
+      "Return one event per record ONLY when a specific, named company is clearly the subject of the event described by the trigger. Skip listicles, 'top 10' roundups, market-size reports, stock-ticker recaps, opinion pieces, generic industry summaries, and records about the product's own vendor.",
+      "quote: copy a short exact phrase (5-25 words) verbatim from the record that proves the event. Copy it character for character; never paraphrase or invent wording.",
       "relevance: 0-1, how clearly this record shows the trigger event happening at that company.",
       "Never output URLs or dates; refer to records by record_index only.",
       UNTRUSTED_RULE,
@@ -202,7 +202,9 @@ async function extract(h: Harvest, plan: Plan, meter: Meter, windowDays: number,
   const signals: Signal[] = [];
   for (const ev of out.events) {
     stats.events++;
-    const rec = h.records[Math.round(ev.record_index)];
+    // Guard against negative floats (e.g. -0.4 rounding to 0) and non-finite indices.
+    const idx = Number.isFinite(ev.record_index) && ev.record_index >= 0 ? Math.round(ev.record_index) : -1;
+    const rec = idx >= 0 ? h.records[idx] : undefined;
     if (!rec) stats.invalid_pointers++;
     if (!rec || !ev.company.trim()) continue; // invalid pointer → drop
     const age = Math.max(0, (now - new Date(rec.published_at).getTime()) / 86400000);
@@ -551,9 +553,14 @@ export async function runPipeline(input: RunInput, emit: (e: RunEvent) => void):
       }
     }
 
-    // pre-rank by intent so we spend judgment budget on the strongest candidates
+    // pre-rank by intent so we spend judgment budget on the strongest candidates;
+    // keep verified signals ahead of unverified ones so unverified extractions never evict valid evidence.
     const all = [...leads.values()];
-    for (const l of all) l.signals = l.signals.sort((a, b) => b.relevance - a.relevance).slice(0, CAPS.maxSignalsPerLead);
+    for (const l of all) {
+      l.signals = l.signals
+        .sort((a, b) => Number(b.quote_found) - Number(a.quote_found) || b.relevance - a.relevance)
+        .slice(0, CAPS.maxSignalsPerLead);
+    }
     const withVerified = all.filter((l) => l.signals.some((s) => s.quote_found));
     for (const l of all) if (!withVerified.includes(l)) l.reasons.push("No signal passed verification (quote not found on source or outside date window)");
     withVerified.sort((a, b) => scoreLead({ ...b, icp_fit: 1 }).intent - scoreLead({ ...a, icp_fit: 1 }).intent);

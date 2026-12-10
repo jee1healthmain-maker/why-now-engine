@@ -57,8 +57,9 @@ function client() {
       apiKey: process.env.ANTHROPIC_API_KEY,
       // Explicit base URL so a stray ANTHROPIC_BASE_URL in the shell can't redirect calls.
       baseURL: process.env.WHYNOW_ANTHROPIC_BASE_URL || "https://api.anthropic.com",
-      maxRetries: 3, // retry table: transient 429/5xx back off inside the SDK
-      timeout: 120_000,
+      // Finding 6: bound one stuck call well under Vercel's 300s maxDuration (55s × 3 attempts max).
+      maxRetries: 2, // retry table: transient 429/5xx back off inside the SDK
+      timeout: 55_000,
     });
   }
   return _client;

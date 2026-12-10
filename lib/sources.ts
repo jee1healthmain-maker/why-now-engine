@@ -163,6 +163,12 @@ async function getJson(url: string): Promise<unknown | null> {
   }
 }
 
+function safeIso(raw: string | number | undefined): string | null {
+  if (raw == null || raw === "") return null;
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 async function boardsForSlug(slug: string, company: string): Promise<CareersBoard[]> {
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   const [gh, meta, lv, ab] = (await Promise.all([
@@ -171,26 +177,40 @@ async function boardsForSlug(slug: string, company: string): Promise<CareersBoar
     getJson(`https://api.lever.co/v0/postings/${slug}?mode=json`),
     getJson(`https://api.ashbyhq.com/posting-api/job-board/${slug}`),
   ])) as [
-    { jobs?: { title: string; absolute_url: string; first_published?: string; updated_at: string }[] } | null,
+    { jobs?: { title: string; absolute_url: string; first_published?: string; updated_at?: string }[] } | null,
     { name?: string } | null,
-    { text: string; hostedUrl: string; createdAt: number }[] | null,
-    { jobs?: { title: string; jobUrl: string; publishedAt: string }[] } | null,
+    { text: string; hostedUrl: string; createdAt?: number }[] | null,
+    { jobs?: { title: string; jobUrl: string; publishedAt?: string }[] } | null,
   ];
   const out: CareersBoard[] = [];
   if (gh?.jobs?.length) {
     const name = norm(meta?.name ?? "");
-    out.push({
-      provider: "Greenhouse",
-      board_url: `https://boards.greenhouse.io/${slug}`,
-      name_verified: !!name && (name.includes(norm(company)) || norm(company).includes(name)),
-      jobs: gh.jobs.map((j) => ({ title: j.title.trim(), url: j.absolute_url, published_at: new Date(j.first_published ?? j.updated_at).toISOString() })),
+    const jobs = gh.jobs.flatMap((j) => {
+      const iso = safeIso(j.first_published ?? j.updated_at);
+      return iso && j.title && j.absolute_url ? [{ title: j.title.trim(), url: j.absolute_url, published_at: iso }] : [];
     });
+    if (jobs.length) {
+      out.push({
+        provider: "Greenhouse",
+        board_url: `https://boards.greenhouse.io/${slug}`,
+        name_verified: !!name && (name.includes(norm(company)) || norm(company).includes(name)),
+        jobs,
+      });
+    }
   }
   if (Array.isArray(lv) && lv.length) {
-    out.push({ provider: "Lever", board_url: `https://jobs.lever.co/${slug}`, name_verified: false, jobs: lv.map((j) => ({ title: j.text.trim(), url: j.hostedUrl, published_at: new Date(j.createdAt).toISOString() })) });
+    const jobs = lv.flatMap((j) => {
+      const iso = safeIso(j.createdAt);
+      return iso && j.text && j.hostedUrl ? [{ title: j.text.trim(), url: j.hostedUrl, published_at: iso }] : [];
+    });
+    if (jobs.length) out.push({ provider: "Lever", board_url: `https://jobs.lever.co/${slug}`, name_verified: false, jobs });
   }
   if (ab?.jobs?.length) {
-    out.push({ provider: "Ashby", board_url: `https://jobs.ashbyhq.com/${slug}`, name_verified: false, jobs: ab.jobs.map((j) => ({ title: j.title.trim(), url: j.jobUrl, published_at: new Date(j.publishedAt).toISOString() })) });
+    const jobs = ab.jobs.flatMap((j) => {
+      const iso = safeIso(j.publishedAt);
+      return iso && j.title && j.jobUrl ? [{ title: j.title.trim(), url: j.jobUrl, published_at: iso }] : [];
+    });
+    if (jobs.length) out.push({ provider: "Ashby", board_url: `https://jobs.ashbyhq.com/${slug}`, name_verified: false, jobs });
   }
   return out;
 }
