@@ -13,6 +13,17 @@ export async function POST(req: Request) {
   const input: RunInput = {
     ...body!,
     window_days: Math.max(7, Math.min(180, Number(body!.window_days) || 90)),
+    // Clamp SDR-edited trigger parameters on the server the same way buildPlan() does.
+    plan: {
+      ...body!.plan,
+      triggers: (body!.plan.triggers ?? []).map((t) => ({
+        ...t,
+        news_query: String(t.news_query ?? "").trim(),
+        hn_query: String(t.hn_query ?? "").trim(),
+        half_life_days: Math.max(7, Math.min(365, Math.round(Number(t.half_life_days) || 60))),
+        strength: Math.max(0.1, Math.min(1, Number(t.strength) || 0.5)),
+      })),
+    },
   };
 
   const stream = new ReadableStream({

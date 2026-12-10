@@ -169,3 +169,18 @@ export type RunEvent =
   | { type: "cost"; usd: number; calls: number }
   | { type: "result"; result: RunResult }
   | { type: "error"; msg: string };
+
+// Human-in-the-loop feedback recorded at the SDR checkpoints (company-level only, never personal data).
+export type FeedbackKind = "lead" | "review" | "draft" | "outcome";
+export type OutcomeDecision = "demo_booked" | "replied" | "no_reply";
+export type FeedbackDecision = "accept" | "reject" | "approve" | OutcomeDecision;
+
+export interface FeedbackEntry {
+  recorded_at: string; // ISO
+  run_id: string;
+  company: string;
+  kind: FeedbackKind;
+  decision: FeedbackDecision;
+  note?: string;
+  draft?: string;
+}

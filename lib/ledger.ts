@@ -1,6 +1,6 @@
 import { appendFile, mkdir } from "fs/promises";
 import path from "path";
-import type { RunResult } from "./types";
+import type { FeedbackEntry, RunResult } from "./types";
 
 // Prediction ledger: every ranked lead is written down with a timestamp, so in 30 days we can
 // check which predictions came true. That outcome data is what compounds (L4, Pocus slide).
@@ -31,4 +31,11 @@ export async function writeLedger(r: RunResult) {
   } catch {
     // ledger is non-blocking: skip, never fail the run (retry table: no downstream demand)
   }
+}
+
+// Human checkpoint log: SDR accept/reject, review-queue decisions, approved drafts and day-30 outcomes.
+// Stored alongside the prediction ledger (/tmp on Vercel, data/ locally). Company-level only.
+export async function writeFeedback(entry: FeedbackEntry) {
+  await mkdir(DIR, { recursive: true });
+  await appendFile(path.join(DIR, "feedback.jsonl"), JSON.stringify(entry) + "\n");
 }
