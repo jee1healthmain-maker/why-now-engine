@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MODEL_FAST, MODEL_JUDGE, Meter, structured, BudgetExceeded } from "./llm";
 import { careersBoard, checkLink, fetchPageText, googleNews, hackerNews } from "./sources";
 import { confidenceOf, RANK_THRESHOLD, scoreLead } from "./score";
-import type { Lead, Plan, RunEvent, RunInput, RunResult, Signal, SignalType, SourceRecord, Trigger } from "./types";
+import type { DroppedSignal, Lead, Plan, RunEvent, RunInput, RunMetrics, RunResult, Signal, SignalType, SourceRecord, Trigger } from "./types";
 import { SIGNAL_TYPES } from "./types";
 
 // ---------- caps, all decided before the build (L4: "define the limit, design the exit") ----------
@@ -50,10 +50,16 @@ const PlanSchema = z.object({
   anti_signals: z.array(z.object({ event: z.string(), news_query: z.string() })),
 });
 
+/** The product was given as a URL only and its page could not be read (the route answers 400). */
+export class ProductUnreadable extends Error {}
+
 export async function buildPlan(product: string, icp: string, meter: Meter): Promise<Plan> {
   let page: string | null = null;
   const url = isUrl(product) ? (product.startsWith("http") ? product : `https://${product}`) : null;
   if (url) page = await fetchPageText(url);
+  // A URL-only product whose page cannot be read used to become a "description" that was just the URL.
+  // Stop before spending a model call and ask for a pasted description instead.
+  if (url && !page) throw new ProductUnreadable(`Couldn't read ${product.trim()}. Paste a one-paragraph description instead.`);
   const source: Plan["product_source"] = url ? (page ? "url" : "description") : "description";
 
   const out = await structured({
@@ -135,6 +141,27 @@ function norm(s: string) {
   return s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 }
 
+// Typography-insensitive form used ONLY by the quote-in-record check, applied to both the quote and the
+// record. A correct quote is no longer rejected because of an en/em dash, an ellipsis character, curly
+// quotes or an invisible character. It does not loosen the check: the same words must still appear in the
+// same order, and the 8-character minimum below is unchanged. (norm() is untouched: it also feeds companyKey.)
+function quoteNorm(s: string) {
+  return norm(s)
+    .replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, "") // zero-width and soft-hyphen characters
+    .replace(/[\u201a\u201b]/g, "'")
+    .replace(/[\u201e\u201f]/g, '"')
+    .replace(/[\u2010-\u2015\u2212]/g, "-") // hyphen, non-breaking hyphen, en/em dash, minus
+    .replace(/\u2026/g, "...")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Whole-word company mention: "Zeta" must not match "Zetabyte" (finding 8). Both sides are companyKey-normalised. */
+function mentionsCompany(title: string, key: string) {
+  const esc = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${esc}($|[^\\p{L}\\p{N}])`, "u").test(companyKey(title));
+}
+
 export function companyKey(name: string) {
   return norm(name)
     .replace(/[.,]/g, "")
@@ -143,7 +170,10 @@ export function companyKey(name: string) {
     .trim();
 }
 
-async function extract(h: Harvest, plan: Plan, meter: Meter, windowDays: number): Promise<Signal[]> {
+// Counters for the run metrics, shared by every extract call of a run.
+type ExtractStats = { events: number; invalid_pointers: number; valid: number; quote_ok: number; quote_mismatches: number; out_of_window: number };
+
+async function extract(h: Harvest, plan: Plan, meter: Meter, windowDays: number, stats: ExtractStats): Promise<Signal[]> {
   if (!h.records.length) return [];
   const listing = h.records
     .map((r, i) => `[${i}] (${r.publisher}, ${r.published_at.slice(0, 10)}) ${r.text}`)
@@ -171,15 +201,24 @@ async function extract(h: Harvest, plan: Plan, meter: Meter, windowDays: number)
   const now = Date.now();
   const signals: Signal[] = [];
   for (const ev of out.events) {
+    stats.events++;
     const rec = h.records[Math.round(ev.record_index)];
+    if (!rec) stats.invalid_pointers++;
     if (!rec || !ev.company.trim()) continue; // invalid pointer → drop
     const age = Math.max(0, (now - new Date(rec.published_at).getTime()) / 86400000);
+    const quoteOk = quoteNorm(rec.text).includes(quoteNorm(ev.quote)) && ev.quote.trim().length >= 8; // HARD assertion
+    const outOfWindow = age > windowDays; // date window is enforced from the record's date, never the model's
+    stats.valid++;
+    if (quoteOk) stats.quote_ok++;
+    else stats.quote_mismatches++;
+    if (quoteOk && outOfWindow) stats.out_of_window++;
     signals.push({
       trigger_id: h.trigger.id,
       type: h.trigger.signal_type,
       event_summary: ev.event_summary,
       quote: ev.quote,
-      quote_found: norm(rec.text).includes(norm(ev.quote)) && ev.quote.trim().length >= 8, // HARD assertion
+      quote_found: quoteOk && !outOfWindow,
+      ...(quoteOk && !outOfWindow ? {} : { verify_fail: quoteOk ? ("outside_window" as const) : ("quote_not_found" as const) }),
       url: rec.url,
       published_at: rec.published_at,
       age_days: Math.round(age),
@@ -189,8 +228,6 @@ async function extract(h: Harvest, plan: Plan, meter: Meter, windowDays: number)
       strength: h.trigger.strength,
       half_life_days: h.trigger.half_life_days,
       link_status: "unchecked",
-      // date window is enforced below
-      ...(age > windowDays ? { quote_found: false } : {}),
     });
     (signals[signals.length - 1] as Signal & { company?: string }).company = ev.company.trim();
   }
@@ -220,7 +257,9 @@ const CheckerSchema = z.object({
 });
 
 function signalsBlock(signals: Signal[]) {
+  // The judge and the checker only ever see signals whose quote was found in its record within the window.
   return signals
+    .filter((s) => s.quote_found)
     .map((s, i) => `S${i + 1}. [${s.type}] ${s.published_at.slice(0, 10)} (${s.age_days}d ago, ${s.publisher}): ${s.event_summary}. Quote: "${s.quote}"`)
     .join("\n");
 }
@@ -360,6 +399,48 @@ async function confirmHiring(lead: Lead, plan: Plan, windowDays: number, emit: (
   return "confirmed";
 }
 
+// ================= S6 helpers: verified-only signals, certainty-wording guard =================
+// The product predicts; it never claims a purchase. The prompt asks for this, and CODE enforces it:
+// any model-written text that asserts certainty sends the lead to human review with the reason.
+const CERTAINTY_RE = /\b(will\s+(definitely\s+|certainly\s+|surely\s+)?(buy|purchase)|confirmed\s+(buying\s+)?intent|intent\s+(is|has\s+been)\s+confirmed|ready\s+to\s+(buy|purchase)|guaranteed|going\s+to\s+(buy|purchase))\b/i;
+
+function certaintyFields(lead: Lead): string[] {
+  const fields: [string, string][] = [
+    ["why-now", lead.why_now],
+    ["why-fit", lead.why_fit],
+    ["draft", lead.outreach_angle],
+    ["what-they-do", lead.what_they_do],
+    ["evidence", lead.icp_evidence.join(" ")],
+    ["assumptions", lead.assumptions.join(" ")],
+    ["signal summary", lead.signals.map((s) => s.event_summary).join(" ")],
+  ];
+  return fields.filter(([, text]) => CERTAINTY_RE.test(text)).map(([name]) => name);
+}
+
+/**
+ * Finding 1. A lead keeps ONLY verified signals: quote found in the record, date inside the window, link
+ * checked and not dead. Everything else moves to dropped_signals as a reason code with no URL and no quote,
+ * so no card, CSV row, ledger row or source link can ever show it. (A link that timed out still counts as
+ * verified, as before: that is finding 4, a question for the team.)
+ */
+function keepVerifiedOnly(lead: Lead) {
+  const keep: Signal[] = [];
+  const dropped: DroppedSignal[] = [];
+  for (const s of lead.signals) {
+    const reason: DroppedSignal["reason"] | null = !s.quote_found
+      ? (s.verify_fail ?? "quote_not_found")
+      : s.link_status === "dead"
+        ? "link_dead"
+        : s.link_status === "unchecked"
+          ? "link_unchecked"
+          : null;
+    if (reason) dropped.push({ type: s.type, published_at: s.published_at, reason });
+    else keep.push(s);
+  }
+  lead.signals = keep;
+  lead.dropped_signals = dropped;
+}
+
 // ================= orchestrator =================
 async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -384,12 +465,25 @@ export async function runPipeline(input: RunInput, emit: (e: RunEvent) => void):
   let runStatus: RunResult["status"] = "done";
   const leads = new Map<string, Lead>();
   let recordsScanned = 0;
+  const recordsBySource: Record<string, number> = {};
+  const stats: ExtractStats = { events: 0, invalid_pointers: 0, valid: 0, quote_ok: 0, quote_mismatches: 0, out_of_window: 0 };
+  const stageMs: RunMetrics["stage_ms"] = { harvest: 0, extract: 0, verify: 0, careers: 0, judge: 0, link_check: 0, score: 0 };
+  const links = { ok: 0, dead: 0, timeout: 0 };
+  let judgedCount = 0;
+  let careersConfirmed = 0;
+  let mark = Date.now();
+  const lap = (k: keyof RunMetrics["stage_ms"]) => {
+    const t = Date.now();
+    stageMs[k] += t - mark;
+    mark = t;
+  };
 
   try {
     // S3 harvest
     emit({ type: "stage", stage: "harvest", msg: `Searching ${plan.triggers.filter((t) => t.enabled).length} triggers across Google News + Hacker News (last ${windowDays} days)` });
     const harvests = await harvest(plan, windowDays, status, emit);
     recordsScanned = harvests.reduce((a, h) => a + h.records.length, 0);
+    for (const h of harvests) for (const r of h.records) recordsBySource[r.source] = (recordsBySource[r.source] ?? 0) + 1;
 
     // anti-signals
     const antiRecords: { event: string; rec: SourceRecord }[] = [];
@@ -402,10 +496,13 @@ export async function runPipeline(input: RunInput, emit: (e: RunEvent) => void):
         }
       }),
     );
+    lap("harvest");
 
     // S3b extract
     emit({ type: "stage", stage: "extract", msg: `Extracting company-specific events from ${recordsScanned} records` });
-    const extracted = await pool(harvests, 4, (h) => extract(h, plan, meter, windowDays).catch(() => [] as Signal[]));
+    const extracted = await pool(harvests, 4, (h) => extract(h, plan, meter, windowDays, stats).catch(() => [] as Signal[]));
+
+    lap("extract");
 
     // S4 verify + dedupe (code, not the model)
     let dropped = 0;
@@ -448,7 +545,7 @@ export async function runPipeline(input: RunInput, emit: (e: RunEvent) => void):
     // anti-signal match (code): company name appears in an anti-signal headline
     for (const lead of leads.values()) {
       for (const a of antiRecords) {
-        if (lead.key.length >= 4 && companyKey(a.rec.title).includes(lead.key)) {
+        if (lead.key.length >= 4 && mentionsCompany(a.rec.title, lead.key)) {
           lead.anti_signals.push({ event: a.event, quote: a.rec.title, url: a.rec.url, published_at: a.rec.published_at });
         }
       }
@@ -464,13 +561,18 @@ export async function runPipeline(input: RunInput, emit: (e: RunEvent) => void):
     for (const l of withVerified) if (l.anti_signals.length) l.reasons.push(`Anti-signal: ${l.anti_signals[0].event} ("${l.anti_signals[0].quote}")`);
     for (const l of withVerified.filter((l) => !l.anti_signals.length).slice(CAPS.maxCandidatesJudged)) l.reasons.push("Below the judgment cut (weaker signals than the top candidates)");
 
+    judgedCount = toJudge.length;
+    lap("verify");
+
     // S5a: confirm hiring on the company's own careers board (free, no key, first-party source)
     if (roleKeywords(plan).length && toJudge.length) {
       emit({ type: "stage", stage: "evidence", msg: `Checking ${toJudge.length} companies' public careers boards (Greenhouse / Lever / Ashby) for matching open roles` });
       const outcomes = await pool(toJudge, 4, (l) => confirmHiring(l, plan, windowDays, emit).catch(() => "error"));
       const confirmed = outcomes.filter((o) => o === "confirmed").length;
+      careersConfirmed = confirmed;
       status.careers_boards = `ok (${confirmed}/${toJudge.length} confirmed)`;
     }
+    lap("careers");
 
     // S5 + S7
     emit({ type: "stage", stage: "judge", msg: `Qualifying the top ${toJudge.length} candidates (maker) and attacking each verdict (checker)` });
@@ -486,15 +588,20 @@ export async function runPipeline(input: RunInput, emit: (e: RunEvent) => void):
       }
     });
 
+    lap("judge");
+
     // live link check for would-be ranked leads (critical: a dead link never ships)
     emit({ type: "stage", stage: "verify", msg: "Checking that every source link is live" });
     await pool(
       toJudge.flatMap((l) => l.signals.filter((s) => s.quote_found)),
       8,
       async (s) => {
-        s.link_status = await checkLink(s.url);
+        const st = await checkLink(s.url);
+        s.link_status = st;
+        links[st]++;
       },
     );
+    lap("link_check");
   } catch (e) {
     if (e instanceof BudgetExceeded) {
       runStatus = "capped";
@@ -506,7 +613,10 @@ export async function runPipeline(input: RunInput, emit: (e: RunEvent) => void):
   }
 
   // S6 score + status (deterministic)
+  mark = Date.now(); // timing for S6 starts here
   for (const lead of leads.values()) {
+    // Finding 1: from here on a lead holds verified signals only; the rest is a count with reasons.
+    keepVerifiedOnly(lead);
     const b = scoreLead(lead);
     lead.score = b.score;
     lead.confidence = confidenceOf(lead);
@@ -520,10 +630,18 @@ export async function runPipeline(input: RunInput, emit: (e: RunEvent) => void):
       }
     }
     const judged = !!lead.why_now;
+    // Finding 2: certainty wording in model-written text is never shown as a ranked lead.
+    const certainty = judged ? certaintyFields(lead) : [];
+    if (certainty.length) lead.reasons.push(`Certainty wording in ${certainty.join(", ")} (this tool predicts, it never claims a purchase); sent to human review`);
     if (!judged || b.usedSignals.length === 0) {
       lead.status = lead.status === "review" ? "review" : "rejected";
-      if (b.usedSignals.length === 0 && judged) lead.reasons.push("All source links were dead");
-    } else if (lead.reasons.some((r) => /collision|wrong entity|cap|failed/i.test(r))) {
+      if (b.usedSignals.length === 0 && judged) {
+        const why = lead.dropped_signals ?? [];
+        lead.reasons.push(
+          why.some((d) => d.reason === "link_dead") ? "All source links were dead" : why.some((d) => d.reason === "link_unchecked") ? "Source links could not be checked (run stopped early)" : "No signal passed verification",
+        );
+      }
+    } else if (lead.reasons.some((r) => /collision|wrong entity|cap|failed|certainty wording/i.test(r))) {
       lead.status = "review"; // ambiguous → routed to a human, never force-classified
     } else if (lead.icp_fit < 0.4) {
       lead.status = "rejected";
@@ -537,6 +655,7 @@ export async function runPipeline(input: RunInput, emit: (e: RunEvent) => void):
       lead.priority = lead.score >= 60 && lead.confidence !== "low" ? "act_today" : lead.score >= 40 ? "this_week" : "watch";
     }
   }
+  lap("score");
 
   const ranked = [...leads.values()].filter((l) => l.status === "ranked").length;
   if (runStatus === "done" && ranked < 5) {
@@ -556,6 +675,23 @@ export async function runPipeline(input: RunInput, emit: (e: RunEvent) => void):
     llm_calls: meter.calls,
     status: runStatus,
     notes,
+    metrics: {
+      stage_ms: stageMs,
+      records_by_source: recordsBySource,
+      events_extracted: stats.events,
+      invalid_pointers: stats.invalid_pointers,
+      quote_mismatches: stats.quote_mismatches,
+      out_of_window: stats.out_of_window,
+      quote_match_rate: stats.valid ? Math.round((stats.quote_ok / stats.valid) * 1000) / 1000 : null,
+      companies: leads.size,
+      judged: judgedCount,
+      careers_confirmed: careersConfirmed,
+      evidence_fetches: [...leads.values()].reduce((a, l) => a + l.fetch_count, 0),
+      links,
+      ranked,
+      review: [...leads.values()].filter((l) => l.status === "review").length,
+      rejected: [...leads.values()].filter((l) => l.status === "rejected").length,
+    },
   };
   return result;
 }

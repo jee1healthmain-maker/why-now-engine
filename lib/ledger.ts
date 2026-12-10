@@ -22,7 +22,8 @@ export async function writeLedger(r: RunResult) {
           company: l.company,
           score: l.score,
           confidence: l.confidence,
-          signals: l.signals.map((s) => ({ type: s.type, url: s.url, date: s.published_at.slice(0, 10) })),
+          // verified signals only (quote found, link not dead): a dropped signal is never written down as evidence
+          signals: l.signals.filter((s) => s.quote_found && s.link_status !== "dead").map((s) => ({ type: s.type, url: s.url, date: s.published_at.slice(0, 10) })),
           outcome: null, // filled in by the SDR later: meeting | reply | no_response | not_a_fit
         }),
       );

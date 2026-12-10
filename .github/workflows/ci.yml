@@ -1,0 +1,23 @@
+name: CI
+
+# No secrets are used anywhere in this workflow. The evals run offline against a mock network with a
+# fake key (evals/mock/network.ts), so CI never reaches api.anthropic.com and never spends money.
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx next typegen # a fresh clone type-checks only after this (finding 13)
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run evals

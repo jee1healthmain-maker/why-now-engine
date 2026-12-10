@@ -1,27 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { EXAMPLES } from "@/lib/examples";
 import { scoreLead, RANK_THRESHOLD } from "@/lib/score";
 import type { Lead, Plan, RunEvent, RunResult, SignalType } from "@/lib/types";
 import { SIGNAL_TYPES } from "@/lib/types";
-
-const EXAMPLES = [
-  {
-    label: "Brief example: AI sales automation",
-    product: "AI sales automation platform that researches prospects and writes personalised outbound sequences for B2B agencies, so small sales teams can run outbound without hiring more SDRs.",
-    icp: "B2B marketing and lead-gen agencies, 20-200 employees, US/UK, buyer is founder or Head of Sales",
-  },
-  {
-    label: "Compliance automation (Sprinto-like)",
-    product: "Compliance automation software that gets SaaS companies SOC 2, ISO 27001 and GDPR ready in weeks by automating evidence collection and audits.",
-    icp: "B2B SaaS companies, Series A to C, 50-500 employees, selling to enterprise customers",
-  },
-  {
-    label: "India HR onboarding SaaS",
-    product: "HR onboarding and payroll compliance software for fast-growing Indian companies that automates offer letters, background verification and statutory compliance.",
-    icp: "Indian startups and mid-size companies, 100-2000 employees, hiring rapidly, buyer is CHRO or Head of People",
-  },
-];
 
 const TYPE_COLORS: Record<SignalType, string> = {
   hiring: "bg-blue-100 text-blue-800",
@@ -47,6 +30,24 @@ function Badge({ type }: { type: SignalType }) {
 
 function fmtDate(iso: string) {
   return iso.slice(0, 10);
+}
+
+// Finding 1: only VERIFIED signals (quote found, link not dead) are ever shown, linked or exported. The server
+// already keeps verified signals only; this filter is a second lock so an old or hand-edited result cannot leak one.
+const isVerified = (s: Lead["signals"][number]) => s.quote_found && s.link_status !== "dead";
+
+// Review and rejected rows link a source only when that signal is verified AND its link was checked and is ok.
+const sourceOf = (l: Lead) => l.signals.find((s) => isVerified(s) && s.link_status === "ok");
+
+const DROP_LABEL = { quote_not_found: "quote not found in source", outside_window: "outside the date window", link_dead: "source link dead", link_unchecked: "source link not checked" } as const;
+
+/** Dropped signals are shown as a count with reasons, never as links or quotes. */
+function dropSummary(lead: Lead): string | null {
+  const d = lead.dropped_signals ?? [];
+  if (!d.length) return null;
+  const counts = new Map<string, number>();
+  for (const x of d) counts.set(DROP_LABEL[x.reason], (counts.get(DROP_LABEL[x.reason]) ?? 0) + 1);
+  return `${d.length} signal${d.length > 1 ? "s" : ""} dropped before ranking, not shown (${[...counts].map(([k, n]) => `${k}: ${n}`).join("; ")})`;
 }
 
 export default function Home() {
@@ -144,8 +145,8 @@ export default function Home() {
   function exportCsv() {
     if (!result) return;
     const rows = [["rank", "company", "score", "priority", "confidence", "why_now", "signal_type", "signal_date", "source_url", "quote", "buyer_role", "outreach_draft"]];
-    reranked.forEach(({ lead, adj }, i) => {
-      const s = lead.signals[0];
+    reranked.forEach(({ lead, b, adj }, i) => {
+      const s = b.usedSignals[0] ?? lead.signals.find(isVerified); // verified signals only; never a dropped one
       rows.push([String(i + 1), lead.company, String(adj), lead.priority ?? "", lead.confidence, lead.why_now, s?.type ?? "", s ? fmtDate(s.published_at) : "", s?.url ?? "", s?.quote ?? "", lead.buyer_role, lead.outreach_angle]);
     });
     const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -292,7 +293,8 @@ export default function Home() {
               {review.map((l) => (
                 <div key={l.key} className="mb-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
                   <span className="font-medium">{l.company}</span> · {l.reasons.join(" · ")}
-                  {l.signals[0] && <a className="ml-2 text-xs text-blue-700 underline" href={l.signals[0].url} target="_blank" rel="noreferrer">source ↗</a>}
+                  {sourceOf(l) && <a className="ml-2 text-xs text-blue-700 underline" href={sourceOf(l)!.url} target="_blank" rel="noreferrer">source ↗</a>}
+                  {dropSummary(l) && <span className="ml-2 text-xs text-stone-500">{dropSummary(l)}</span>}
                 </div>
               ))}
             </div>
@@ -307,7 +309,7 @@ export default function Home() {
                     <tr key={l.key} className="border-t border-stone-200 align-top">
                       <td className="p-1 font-medium">{l.company}</td>
                       <td className="p-1 text-stone-600">{l.reasons.join(" · ") || "Not judged"}</td>
-                      <td className="p-1">{l.signals[0] && <a className="text-blue-700 underline" href={l.signals[0].url} target="_blank" rel="noreferrer">source</a>}</td>
+                      <td className="p-1">{sourceOf(l) && <a className="text-blue-700 underline" href={sourceOf(l)!.url} target="_blank" rel="noreferrer">source</a>}{dropSummary(l) && <div className="text-stone-500">{dropSummary(l)}</div>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -349,7 +351,7 @@ function LeadCard({ lead, rank, shownScore, moved, breakdown }: { lead: Lead; ra
       </div>
 
       <div className="mt-4 space-y-2">
-        {lead.signals.map((s, i) => (
+        {lead.signals.filter(isVerified).map((s, i) => (
           <div key={i} className={`rounded-lg border p-2 text-sm ${breakdown.usedSignals.includes(s) ? "border-stone-200" : "border-dashed border-stone-200 opacity-40"}`}>
             <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
               <Badge type={s.type} />
@@ -376,6 +378,8 @@ function LeadCard({ lead, rank, shownScore, moved, breakdown }: { lead: Lead; ra
           <ul className="list-disc pl-4 text-sm text-stone-600">{lead.assumptions.length ? lead.assumptions.map((e, i) => <li key={i}>{e}</li>) : <li>None stated</li>}</ul>
         </div>
       </div>
+
+      {dropSummary(lead) && <p className="mt-2 text-xs text-stone-500">{dropSummary(lead)}</p>}
 
       <div className="mt-3 rounded bg-stone-50 p-2 font-mono text-[11px] text-stone-600">
         score = 100 × fit factor {breakdown.fitFactor.toFixed(2)} (ICP fit {lead.icp_fit.toFixed(2)}) × (1 − e^(−intent/0.6)) · intent = Σ strength × relevance × 0.5^(age/half-life) = {(breakdown.intent / breakdown.stackBonus).toFixed(2)} × stacking bonus {breakdown.stackBonus.toFixed(2)} ({breakdown.distinctTypes} signal types)

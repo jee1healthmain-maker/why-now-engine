@@ -72,20 +72,25 @@ export async function googleNews(query: string, region: "US" | "IN" | "GLOBAL", 
   const doc = parser.parse(xml);
   let items = doc?.rss?.channel?.item ?? [];
   if (!Array.isArray(items)) items = [items];
-  return items.slice(0, limit).map((it: Record<string, unknown>, i: number): SourceRecord => {
+  // A record whose date cannot be parsed is skipped, never thrown: one bad pubDate used to drop every record of the trigger.
+  const records: SourceRecord[] = [];
+  items.slice(0, limit).forEach((it: Record<string, unknown>, i: number) => {
+    const when = new Date(String(it.pubDate ?? ""));
+    if (Number.isNaN(when.getTime())) return;
     const src = it.source as { "#text"?: string } | string | undefined;
     const publisher = typeof src === "string" ? src : src?.["#text"] ?? "";
     const title = String(it.title ?? "");
-    return {
+    records.push({
       id: `gn:${query}:${i}`,
       source: "google_news",
       publisher,
       title,
       text: cleanHtml(`${title}. ${String(it.description ?? "")}`, 600),
       url: String(it.link ?? ""),
-      published_at: new Date(String(it.pubDate ?? "")).toISOString(),
-    };
+      published_at: when.toISOString(),
+    });
   });
+  return records;
 }
 
 export async function hackerNews(query: string, windowDays: number, limit = 12): Promise<SourceRecord[]> {
@@ -97,18 +102,22 @@ export async function hackerNews(query: string, windowDays: number, limit = 12):
     if (!res.ok) throw new Error(`hacker_news ${res.status}`);
     return res.json();
   });
-  return (data.hits ?? []).map((h: Record<string, string>): SourceRecord => {
+  const records: SourceRecord[] = [];
+  for (const h of (data.hits ?? []) as Record<string, string>[]) {
+    const when = new Date(h.created_at);
+    if (Number.isNaN(when.getTime())) continue; // same rule as Google News: an undated record is skipped, never thrown
     const title = h.title || h.story_title || "";
-    return {
+    records.push({
       id: `hn:${h.objectID}`,
       source: "hacker_news",
       publisher: "Hacker News",
       title,
       text: cleanHtml(`${title}. ${h.comment_text || h.story_text || ""}`, 700),
       url: `https://news.ycombinator.com/item?id=${h.objectID}`,
-      published_at: new Date(h.created_at).toISOString(),
-    };
-  });
+      published_at: when.toISOString(),
+    });
+  }
+  return records;
 }
 
 /** Live link check for leads that reach the ranked list. */

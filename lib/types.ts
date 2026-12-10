@@ -78,6 +78,16 @@ export interface Signal {
   strength: number; // from the trigger map
   half_life_days: number;
   link_status: "unchecked" | "ok" | "dead" | "timeout";
+  // Why the quote check failed, set at extraction (optional: older results do not carry it).
+  verify_fail?: "quote_not_found" | "outside_window";
+}
+
+// A signal that failed verification. Deliberately has NO url and NO quote, so no screen, CSV or
+// ledger row can ever render it as a link or as evidence: only a count with reasons can be shown.
+export interface DroppedSignal {
+  type: SignalType;
+  published_at: string;
+  reason: "quote_not_found" | "outside_window" | "link_dead" | "link_unchecked";
 }
 
 export interface Checker {
@@ -92,7 +102,8 @@ export type LeadStatus = "ranked" | "review" | "rejected";
 export interface Lead {
   company: string;
   key: string; // normalised company name (dedupe key)
-  signals: Signal[];
+  signals: Signal[]; // VERIFIED signals only once a run finishes (quote found, date in window, link checked and not dead)
+  dropped_signals?: DroppedSignal[]; // everything that failed verification, as a count with reasons (no links)
   anti_signals: { event: string; quote: string; url: string; published_at: string }[];
   what_they_do: string;
   icp_fit: number; // 0-1
@@ -110,6 +121,24 @@ export interface Lead {
   confidence: "high" | "medium" | "low";
   status: LeadStatus;
   reasons: string[]; // why rejected / why in review
+}
+
+export interface RunMetrics {
+  stage_ms: { harvest: number; extract: number; verify: number; careers: number; judge: number; link_check: number; score: number };
+  records_by_source: Record<string, number>;
+  events_extracted: number; // events the extract model returned, before any check
+  invalid_pointers: number; // events pointing at a record index that does not exist
+  quote_mismatches: number; // valid pointer, quote is not in the record
+  out_of_window: number; // quote is in the record but the record is older than the window
+  quote_match_rate: number | null; // quote found in record / events with a valid pointer (null when none)
+  companies: number;
+  judged: number;
+  careers_confirmed: number;
+  evidence_fetches: number;
+  links: { ok: number; dead: number; timeout: number };
+  ranked: number;
+  review: number;
+  rejected: number;
 }
 
 export interface RunInput {
@@ -132,6 +161,7 @@ export interface RunResult {
   llm_calls: number;
   status: "done" | "capped" | "failed";
   notes: string[];
+  metrics?: RunMetrics; // per-stage timings and counts (optional: results from older runs lack it)
 }
 
 export type RunEvent =
