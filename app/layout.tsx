@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Why-Now Engine",
+  title: "Kairo | why-now signal engine",
   description: "Signal-based lead ranking: who needs it now, with receipts",
 };
 

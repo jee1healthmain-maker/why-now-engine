@@ -36,8 +36,8 @@ const TYPE_COLORS: Record<SignalType, string> = {
 };
 
 const PRIORITY = {
-  act_today: { label: "Act today", cls: "bg-emerald-700 text-white" },
-  this_week: { label: "This week", cls: "bg-emerald-100 text-emerald-800" },
+  act_today: { label: "Act today", cls: "bg-amber-500 text-amber-950" },
+  this_week: { label: "This week", cls: "border border-teal-700 text-teal-700" },
   watch: { label: "Watch list", cls: "bg-stone-200 text-stone-700" },
 } as const;
 
@@ -162,12 +162,15 @@ export default function Home() {
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
       <header className="mb-6 flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Why-Now Engine</h1>
-          <p className="text-stone-600">Job titles tell you who <em>could</em> buy. Signals tell you who needs it <em>now</em>, with receipts.</p>
+          <h1 className="text-4xl font-semibold tracking-tight text-teal-700">
+            ka<span className="relative inline-block">ı<span className="absolute left-1/2 top-[0.12em] h-[0.2em] w-[0.2em] -translate-x-1/2 rounded-full bg-amber-500" /></span>ro
+          </h1>
+          <div className="text-xs uppercase tracking-widest text-slate-500">Why-now signal engine</div>
+          <p className="mt-1 text-slate-600">Job titles tell you who <em>could</em> buy. Signals tell you who needs it <em>now</em>, with receipts.</p>
         </div>
         <div className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-right text-sm">
           <div className="text-stone-500">Run cost</div>
-          <div className="font-mono text-lg">${cost.usd.toFixed(3)}</div>
+          <div className="font-mono text-lg tabular-nums">${cost.usd.toFixed(3)}</div>
           <div className="text-xs text-stone-500">{cost.calls} model calls · cap ${process.env.NEXT_PUBLIC_MAX_USD ?? "1.50"}</div>
         </div>
       </header>
@@ -193,7 +196,7 @@ export default function Home() {
           <select className="rounded border border-stone-300 px-2 py-1 text-sm" value={windowDays} onChange={(e) => setWindowDays(Number(e.target.value))}>
             {[30, 60, 90, 180].map((d) => <option key={d} value={d}>last {d} days</option>)}
           </select>
-          <button className="ml-auto rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40" disabled={planning || running || !product || !icp} onClick={makePlan}>
+          <button className="ml-auto rounded-lg bg-teal-700 hover:bg-teal-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-40" disabled={planning || running || !product || !icp} onClick={makePlan}>
             {planning ? "Reading the product…" : "Build trigger map"}
           </button>
         </div>
@@ -235,7 +238,7 @@ export default function Home() {
             <p className="mt-3 text-xs text-stone-600"><span className="font-medium text-red-700">Anti-signals (disqualify):</span> {plan.anti_signals.map((a) => a.event).join(" · ")}</p>
           )}
           <div className="mt-4 flex justify-end">
-            <button className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-40" disabled={running || !plan.triggers.some((t) => t.enabled)} onClick={run}>
+            <button className="rounded-lg bg-teal-700 hover:bg-teal-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-40" disabled={running || !plan.triggers.some((t) => t.enabled)} onClick={run}>
               {running ? "Hunting…" : "Approve and find accounts"}
             </button>
           </div>
@@ -246,7 +249,7 @@ export default function Home() {
       {(running || log.length > 0) && (
         <section className="mb-6 rounded-xl border border-stone-300 bg-stone-900 p-4 font-mono text-xs text-stone-200">
           {log.map((l, i) => (
-            <div key={i}><span className="text-stone-500">{l.t.toFixed(1)}s</span> <span className="text-emerald-400">[{l.stage}]</span> {l.msg}</div>
+            <div key={i}><span className="text-stone-500">{l.t.toFixed(1)}s</span> <span className="text-teal-300">[{l.stage}]</span> {l.msg}</div>
           ))}
           {running && <div className="animate-pulse text-stone-400">working…</div>}
         </section>
@@ -256,7 +259,7 @@ export default function Home() {
       {result && (
         <section className="mb-10">
           <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
-            <span className="rounded bg-emerald-100 px-2 py-1 text-emerald-800">{reranked.length} ranked</span>
+            <span className="rounded bg-teal-50 px-2 py-1 text-teal-800">{reranked.length} ranked</span>
             <span className="rounded bg-amber-100 px-2 py-1 text-amber-800">{review.length} in human review</span>
             <span className="rounded bg-stone-200 px-2 py-1 text-stone-700">{rejected.length} rejected, with reasons</span>
             <span className="text-stone-500">{result.records_scanned} dated records scanned · {((Date.parse(result.finished_at) - Date.parse(result.started_at)) / 1000).toFixed(0)}s · ${result.cost_usd.toFixed(3)}</span>
@@ -292,7 +295,7 @@ export default function Home() {
               {review.map((l) => (
                 <div key={l.key} className="mb-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
                   <span className="font-medium">{l.company}</span> · {l.reasons.join(" · ")}
-                  {l.signals[0] && <a className="ml-2 text-xs text-blue-700 underline" href={l.signals[0].url} target="_blank" rel="noreferrer">source ↗</a>}
+                  {l.signals[0] && <a className="ml-2 text-xs text-teal-700 underline" href={l.signals[0].url} target="_blank" rel="noreferrer">source ↗</a>}
                 </div>
               ))}
             </div>
@@ -307,7 +310,7 @@ export default function Home() {
                     <tr key={l.key} className="border-t border-stone-200 align-top">
                       <td className="p-1 font-medium">{l.company}</td>
                       <td className="p-1 text-stone-600">{l.reasons.join(" · ") || "Not judged"}</td>
-                      <td className="p-1">{l.signals[0] && <a className="text-blue-700 underline" href={l.signals[0].url} target="_blank" rel="noreferrer">source</a>}</td>
+                      <td className="p-1">{l.signals[0] && <a className="text-teal-700 underline" href={l.signals[0].url} target="_blank" rel="noreferrer">source</a>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -326,7 +329,7 @@ export default function Home() {
 
 function LeadCard({ lead, rank, shownScore, moved, breakdown }: { lead: Lead; rank: number; shownScore: number; moved: number; breakdown: ReturnType<typeof scoreLead> }) {
   const [copied, setCopied] = useState(false);
-  const conf = { high: "bg-emerald-100 text-emerald-800", medium: "bg-amber-100 text-amber-800", low: "bg-stone-200 text-stone-700" }[lead.confidence];
+  const conf = { high: "bg-green-50 text-green-700", medium: "bg-amber-100 text-amber-800", low: "bg-stone-200 text-stone-700" }[lead.confidence];
   return (
     <article className="rounded-xl border border-stone-300 bg-white p-5">
       <div className="flex items-start gap-4">
@@ -336,14 +339,14 @@ function LeadCard({ lead, rank, shownScore, moved, breakdown }: { lead: Lead; ra
             <h3 className="text-lg font-semibold">{lead.company}</h3>
             {lead.priority && <span className={`rounded px-2 py-0.5 text-xs font-semibold ${PRIORITY[lead.priority].cls}`}>{PRIORITY[lead.priority].label}</span>}
             <span className={`rounded px-2 py-0.5 text-xs ${conf}`}>{lead.confidence} confidence</span>
-            {moved !== 0 && <span className={`text-xs ${moved > 0 ? "text-emerald-700" : "text-red-700"}`}>{moved > 0 ? `▲${moved}` : `▼${-moved}`} vs all signals</span>}
+            {moved !== 0 && <span className={`text-xs ${moved > 0 ? "text-green-700" : "text-red-700"}`}>{moved > 0 ? `▲${moved}` : `▼${-moved}`} vs all signals</span>}
           </div>
           <p className="text-sm text-stone-600">{lead.what_they_do}</p>
           <p className="mt-2 text-sm"><span className="font-medium">Why now:</span> {lead.why_now}</p>
           <p className="text-sm"><span className="font-medium">Why fit:</span> {lead.why_fit}</p>
         </div>
         <div className="text-right">
-          <div className={`font-mono text-3xl ${shownScore >= RANK_THRESHOLD ? "" : "text-stone-400"}`}>{shownScore}</div>
+          <div className={`font-mono text-3xl tabular-nums ${lead.priority === "act_today" ? "text-amber-500" : shownScore >= RANK_THRESHOLD ? "" : "text-stone-400"}`}>{shownScore}</div>
           <div className="text-[11px] text-stone-500">likely in 30d (prediction)</div>
         </div>
       </div>
@@ -356,9 +359,9 @@ function LeadCard({ lead, rank, shownScore, moved, breakdown }: { lead: Lead; ra
               <span className="font-mono">{fmtDate(s.published_at)}</span>
               <span>{s.age_days}d ago · half-life {s.half_life_days}d</span>
               <span>· {s.publisher}</span>
-              <span className={s.quote_found ? "text-emerald-700" : "text-red-700"}>{s.quote_found ? "✓ quote found in source" : "✗ quote not found"}</span>
-              <span className={s.link_status === "ok" ? "text-emerald-700" : s.link_status === "dead" ? "text-red-700" : "text-stone-500"}>link {s.link_status}</span>
-              <a className="text-blue-700 underline" href={s.url} target="_blank" rel="noreferrer">source ↗</a>
+              <span className={s.quote_found ? "text-green-700" : "text-red-700"}>{s.quote_found ? "✓ quote found in source" : "✗ quote not found"}</span>
+              <span className={s.link_status === "ok" ? "text-green-700" : s.link_status === "dead" ? "text-red-700" : "text-stone-500"}>link {s.link_status}</span>
+              <a className="text-teal-700 underline" href={s.url} target="_blank" rel="noreferrer">source ↗</a>
             </div>
             <div className="mt-1">{s.event_summary}</div>
             <div className="mt-1 border-l-2 border-stone-300 pl-2 text-stone-600 italic">“{s.quote}”</div>
@@ -368,7 +371,7 @@ function LeadCard({ lead, rank, shownScore, moved, breakdown }: { lead: Lead; ra
 
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <div>
-          <h4 className="mb-1 text-xs font-semibold uppercase text-emerald-800">Evidence (cited)</h4>
+          <h4 className="mb-1 text-xs font-semibold uppercase text-green-700">Evidence (cited)</h4>
           <ul className="list-disc pl-4 text-sm">{lead.icp_evidence.map((e, i) => <li key={i}>{e}</li>)}</ul>
         </div>
         <div>
@@ -389,10 +392,10 @@ function LeadCard({ lead, rank, shownScore, moved, breakdown }: { lead: Lead; ra
         </div>
       )}
 
-      <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm">
-        <div className="mb-1 flex items-center justify-between text-xs text-blue-800">
+      <div className="mt-3 rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm">
+        <div className="mb-1 flex items-center justify-between text-xs text-teal-800">
           <span className="font-semibold">Outreach angle{lead.buyer_role ? ` · approach: ${lead.buyer_role} (role, not a person)` : ""} · draft for human review, never auto-sent</span>
-          <button className="rounded border border-blue-300 bg-white px-2 py-0.5" onClick={() => { navigator.clipboard.writeText(lead.outreach_angle); setCopied(true); }}>{copied ? "Copied" : "Copy"}</button>
+          <button className="rounded border border-teal-300 bg-white px-2 py-0.5" onClick={() => { navigator.clipboard.writeText(lead.outreach_angle); setCopied(true); }}>{copied ? "Copied" : "Copy"}</button>
         </div>
         <div className="whitespace-pre-line">{lead.outreach_angle}</div>
       </div>
