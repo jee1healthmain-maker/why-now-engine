@@ -21,6 +21,10 @@ Input guard → understand the product → **trigger map (human approves)** → 
 - Full spec: [`CLAUDE.md`](CLAUDE.md)
 - Plain-English brief + judge Q&A: [`docs/TECH_BRIEF.md`](docs/TECH_BRIEF.md)
 
+## Deploy
+
+Steps for Vercel (env vars, function durations, cost controls, pre-launch checklist): [`docs/DEPLOY.md`](docs/DEPLOY.md)
+
 ## Guardrails
 
 Public/authorised data only (no LinkedIn, no logins, no review scraping) · the model never writes a URL or a date · a dead link or an unverifiable quote never reaches the screen · company-level data only, roles not people · $1.50 per-run kill switch · never pads the list to 5.

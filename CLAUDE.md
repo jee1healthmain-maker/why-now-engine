@@ -22,7 +22,7 @@ A **pipeline** with ONE adaptive loop (per-candidate evidence loop, L4). Complex
 
 ```
 S0 Guard input → S1 Understand product → S2 Trigger Map (HITL: editable) → S3 Harvest signals (2+ source types, parallel)
-→ S4 Verify (code: URL resolves, date in window, quote appears on page, entity match, dedupe by domain)
+→ S4 Verify (code: URL resolves, date in window, quote appears on page, entity match, dedupe by domain (target, not built yet; built now: dedupe by normalised company name via `companyKey()` in `lib/pipeline.ts`, which strips suffixes like Inc, Ltd, Labs, AI))
 → S5 Evidence loop per candidate (fields filled? else fetch 1 more source; CAP = 2 extra fetches → "insufficient_evidence" → review queue)
 → S6 Score (deterministic code) → S7 Checker (skeptic, different model family) → S8 Output: Ranked / Review queue / Rejected + ledger row
 ```
@@ -32,10 +32,10 @@ S0 Guard input → S1 Understand product → S2 Trigger Map (HITL: editable) →
 |---|---|---|---|---|---|---|
 | SDR / Growth lead | Pastes product URL + ICP | | Approves/edits Trigger Map | | | Ranked leads, evidence trail, review queue, drafts (never auto-sent) |
 | App (Next.js on Vercel) | | Cleans + guards input | Builds product brief + trigger map | Verify, dedupe, decay scoring, caps, cost meter | | Ledger row, CSV export |
-| Data sources (APIs first) | | | | Jobs (Greenhouse/Lever/Ashby public boards, web search), news (Exa / Google News RSS), discussions (HN/Reddit JSON) | | |
-| AI — maker (Claude) | | | Haiku: extract/clean · Sonnet: trigger map + relevance judgment | | Drafts why-now + outreach angle | |
-| AI — checker (other family) | | | | | Skeptic: "why is this lead wrong?" | Demote / flag |
-| Store (Supabase or JSON) | | | Cache (24h per query) | | | Prediction ledger |
+| Data sources (APIs first) | | | | Jobs (Greenhouse/Lever/Ashby public boards, web search), news (Exa / Google News RSS), discussions (HN/Reddit JSON) (built now: Greenhouse/Lever/Ashby boards, Google News RSS and Hacker News; web search, Exa and Reddit JSON are not built, and the team's onboarding rules exclude Reddit scraping) | | |
+| AI — maker (Claude) | | | Haiku: extract/clean · built now: Opus (`claude-opus-5-5`) for the trigger map + relevance judgment · Sonnet for these (target, not built yet) | | Drafts why-now + outreach angle | |
+| AI — checker (other family: target, not built yet; built now: Haiku, the same Claude family) | | | | | Skeptic: "why is this lead wrong?" | Demote / flag |
+| Store (Supabase or JSON) | | | Cache (24h per query: target, not built yet; built now: no cache, every run fetches fresh)  | | | Prediction ledger |
 
 ## State object (L6 — schema fixed before the run)
 ```ts
@@ -65,7 +65,7 @@ Design rule (L4): **the model extracts facts into named fields; CODE checks whet
 
 ## Maker–checker + human in the loop
 - **Maker:** Claude ranks and writes why-now.
-- **Checker:** a model from a DIFFERENT family (L7: same family = same blind spots) argues against each top lead. Factual objection (stale, wrong entity, irrelevant) → code demotes. Opinion → shown, confidence lowered. If no second family is available, say so in the UI (name the limitation).
+- **Checker:** a model from a DIFFERENT family (L7: same family = same blind spots) argues against each top lead. (Target, not built yet. Built now: the checker is Haiku (`claude-haiku-5-5`), the same Claude family as the maker; the UI names this limitation in the results footnote and each lead records `same_family_as_maker: true`.) Factual objection (stale, wrong entity, irrelevant) → code demotes. Opinion → shown, confidence lowered. If no second family is available, say so in the UI (name the limitation).
 - **Human (final checker):** (1) edits/approves the Trigger Map, (2) owns the review queue (ambiguous = routed, never force-classified), (3) approves every outreach draft. **Nothing is ever sent.**
 
 ## Tools — four golden rules (L6: what it does / when to use / when NOT to use / what it returns)
@@ -98,8 +98,8 @@ Harness: `evals/cases.json` (Input | Expected | Assertion | Severity) → run �
 Partitions to cover: 3 unseen products (dev tool, HR SaaS, India vertical SaaS); niche ICP (under-fill); vague product description; garbage URL; product with no hiring triggers; name collision (e.g. "Apollo"); stale (2-yr-old) signal; same company via 2 sources; injection in a scraped page; non-English source.
 
 ## Production (L8 five questions) + Rent/Own (L10)
-- Works? evals above. Safe? send less, no PII, keys handled. Real-world use? parallel fetch with a concurrency limit, backoff, 24h cache. Operate? per-run trace log (Langfuse if time) + a **live cost meter** in the UI. Economics? show $/run vs SDR minutes saved.
-- Rent, per step: Haiku for extraction (mechanical), Sonnet for trigger map + judgment, a different family for the checker. Rationale: public company data (CSO gate passes), low volume, no ops team.
+- Works? evals above. Safe? send less, no PII, keys handled. Real-world use? parallel fetch with a concurrency limit, backoff, 24h cache (24h cache: target, not built yet; built now: no cache). Operate? per-run trace log (Langfuse if time) + a **live cost meter** in the UI. Economics? show $/run vs SDR minutes saved.
+- Rent, per step: Haiku for extraction (mechanical), Sonnet for trigger map + judgment, a different family for the checker (target, not built yet; built now: Opus for trigger map + judgment, Haiku for the checker). Rationale: public company data (CSO gate passes), low volume, no ops team.
 - Fine-tuning: not now (ladder: rubric → info → stronger model → FT). The ledger + SDR accept/reject collect the dataset. **Outcome data is the moat** (L4 Pocus slide).
 
 ## Build order (ship the loop before the extras)
