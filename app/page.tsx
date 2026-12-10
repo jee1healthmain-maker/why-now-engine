@@ -250,23 +250,61 @@ export default function Home() {
 
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
-      <header className="mb-6 flex items-end justify-between gap-4">
-        <div>
-          <h1 className="text-4xl font-semibold tracking-tight text-teal-700">
-            ka<span className="relative inline-block">ı<span className="absolute left-1/2 top-[0.12em] h-[0.2em] w-[0.2em] -translate-x-1/2 rounded-full bg-amber-500" /></span>ro
-          </h1>
-          <div className="text-xs uppercase tracking-widest text-slate-500">Why-now signal engine</div>
-          <p className="text-stone-600">Job titles tell you who <em>could</em> buy. Signals tell you who needs it <em>now</em>, with receipts.</p>
+      <header className="relative mb-8 overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-teal-900 to-teal-700 p-8 text-white shadow-xl ring-1 ring-teal-900/20">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-amber-400/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-teal-300/20 blur-3xl" />
+        <div className="relative flex flex-wrap items-start justify-between gap-6">
+          <div className="max-w-2xl">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium tracking-wide text-teal-50 backdrop-blur">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" /> Live signal engine · public data only
+            </div>
+            <h1 className="text-5xl font-semibold tracking-tight">
+              ka<span className="relative inline-block">ı<span className="absolute left-1/2 top-[0.12em] h-[0.2em] w-[0.2em] -translate-x-1/2 rounded-full bg-amber-400" /></span>ro
+            </h1>
+            <div className="mt-1 text-xs uppercase tracking-[0.25em] text-teal-200">Why-now signal engine</div>
+            <p className="mt-4 text-lg leading-relaxed text-teal-50">Job titles tell you who <em>could</em> buy. Signals tell you who needs it <em className="text-amber-300 not-italic font-semibold">now</em>, with receipts.</p>
+            <p className="mt-2 text-sm text-teal-100/80">Paste a product and an ICP. Kairo maps the buying triggers, scans dated public sources, verifies every quote in code, and ranks the accounts most likely to buy in the next 30 days (a prediction, never a promise).</p>
+          </div>
+          <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-right text-sm shadow-lg backdrop-blur">
+            <div className="text-teal-100">Run cost</div>
+            <div className="font-mono text-2xl tabular-nums">${cost.usd.toFixed(3)}</div>
+            <div className="text-xs text-teal-100/80">{cost.calls} model calls · cap ${capUsd.toFixed(2)}</div>
+          </div>
         </div>
-        <div className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-right text-sm">
-          <div className="text-stone-500">Run cost</div>
-          <div className="font-mono text-lg">${cost.usd.toFixed(3)}</div>
-          <div className="text-xs text-stone-500">{cost.calls} model calls · cap ${capUsd.toFixed(2)}</div>
+        <div className="relative mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            ["~30s", "per full run"],
+            ["≈ $0.02", "cost per run"],
+            ["8", "scoring variables, 6 set by code"],
+            ["0", "made-up links: code attaches every URL"],
+          ].map(([v, l]) => (
+            <div key={l} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 backdrop-blur">
+              <div className="text-2xl font-semibold tabular-nums text-amber-300">{v}</div>
+              <div className="text-xs text-teal-100/90">{l}</div>
+            </div>
+          ))}
         </div>
       </header>
 
+      {/* how it works */}
+      <section className="mb-8 grid gap-3 md:grid-cols-5">
+        {[
+          ["01", "Understand", "Reads the product and lists the problems it solves."],
+          ["02", "Trigger map", "Events that mean “needs it now”. You edit and approve."],
+          ["03", "Harvest", "Google News, Hacker News and company careers boards."],
+          ["04", "Verify", "Quote in source, date in window, link live. Checked in code."],
+          ["05", "Rank", "Deterministic score, skeptic checker, human review queue."],
+        ].map(([n, t, d]) => (
+          <div key={n} className="group rounded-2xl border border-stone-200 bg-white/80 p-4 shadow-sm backdrop-blur transition hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-md">
+            <div className="font-mono text-xs text-amber-600">{n}</div>
+            <div className="mt-1 font-semibold text-slate-900 group-hover:text-teal-800">{t}</div>
+            <div className="mt-1 text-xs leading-relaxed text-stone-600">{d}</div>
+          </div>
+        ))}
+      </section>
+
       {/* STEP 1: input */}
-      <section className="mb-6 rounded-xl border border-stone-300 bg-white p-5">
+      <section className="mb-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm ring-1 ring-black/[0.02]">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-semibold">1 · Product and ICP</h2>
           <div className="flex flex-wrap gap-2">
@@ -296,7 +334,7 @@ export default function Home() {
 
       {/* STEP 2: trigger map (human in the loop) */}
       {plan && (
-        <section className="mb-6 rounded-xl border border-stone-300 bg-white p-5">
+        <section className="mb-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm ring-1 ring-black/[0.02]">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="font-semibold">2 · Trigger map <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-800">checkpoint 1: edit queries, half-life, strength or toggle triggers, then approve</span></h2>
             <span className="text-xs text-stone-500">product read from: {plan.product_source} · region: {plan.region}</span>
@@ -369,7 +407,7 @@ export default function Home() {
 
       {/* live progress */}
       {(running || log.length > 0) && (
-        <section className="mb-6 rounded-xl border border-stone-300 bg-stone-900 p-4 font-mono text-xs text-stone-200">
+        <section className="mb-6 rounded-2xl border border-slate-800 bg-slate-950 p-5 font-mono text-xs text-stone-200 shadow-lg">
           {log.map((l, i) => (
             <div key={i}><span className="text-stone-500">{l.t.toFixed(1)}s</span> <span className="text-teal-400">[{l.stage}]</span> {l.msg}</div>
           ))}
@@ -381,9 +419,23 @@ export default function Home() {
       {result && (
         <section className="mb-10">
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-            <span className="rounded bg-teal-100 px-2 py-1 text-teal-800">{reranked.length} ranked</span>
-            <span className="rounded bg-amber-100 px-2 py-1 text-amber-800">{review.length} in human review</span>
-            <span className="rounded bg-stone-200 px-2 py-1 text-stone-700">{rejected.length} rejected, with reasons</span>
+            <div className="mb-2 grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-50 to-white p-4 shadow-sm">
+                <div className="text-4xl font-semibold tabular-nums text-teal-800">{reranked.length}</div>
+                <div className="text-sm font-medium text-teal-900">ranked</div>
+                <div className="text-xs text-stone-500">cleared every check · prediction for next 30 days</div>
+              </div>
+              <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 shadow-sm">
+                <div className="text-4xl font-semibold tabular-nums text-amber-700">{review.length}</div>
+                <div className="text-sm font-medium text-amber-900">in human review</div>
+                <div className="text-xs text-stone-500">ambiguous: routed to you, never force-classified</div>
+              </div>
+              <div className="rounded-2xl border border-stone-200 bg-gradient-to-br from-stone-100 to-white p-4 shadow-sm">
+                <div className="text-4xl font-semibold tabular-nums text-stone-700">{rejected.length}</div>
+                <div className="text-sm font-medium text-stone-800">rejected, with reasons</div>
+                <div className="text-xs text-stone-500">shown so you can audit what was filtered out</div>
+              </div>
+            </div>
             {reranked.length > 0 && (
               <>
                 <span className="rounded border border-teal-200 bg-teal-50 px-2 py-1 text-xs font-medium text-teal-900" title="Share of ranked leads accepted by the SDR">
@@ -485,6 +537,19 @@ export default function Home() {
           </footer>
         </section>
       )}
+      <div className="mt-12 grid gap-3 border-t border-stone-200 pt-6 text-xs text-stone-500 md:grid-cols-4">
+        {[
+          ["AI reads, code decides", "The model never writes a URL or a date; code attaches and verifies them."],
+          ["Human in the loop", "You approve the trigger map, own the review queue and approve every draft."],
+          ["Public data only", "News, Hacker News and public careers boards. No LinkedIn, no logins, no personal data."],
+          ["Never sent", "Outreach is a draft for a person to edit. Scores are predictions, not confirmed intent."],
+        ].map(([t, d]) => (
+          <div key={t}>
+            <div className="mb-1 font-semibold text-slate-700"><span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" />{t}</div>
+            <div className="leading-relaxed">{d}</div>
+          </div>
+        ))}
+      </div>
     </main>
   );
 }
@@ -643,7 +708,7 @@ function LeadCard({
   }
 
   return (
-    <article className={`rounded-xl border bg-white p-5 ${decision === "reject" ? "border-red-200 opacity-75" : decision === "accept" ? "border-teal-300" : "border-stone-300"}`}>
+    <article className={`rounded-2xl border bg-white p-6 shadow-sm transition hover:shadow-lg ${decision === "reject" ? "border-red-200 opacity-75" : decision === "accept" ? "border-teal-300" : "border-stone-300"}`}>
       <div className="flex items-start gap-4">
         <div className="w-10 text-2xl font-semibold text-stone-400">#{rank}</div>
         <div className="flex-1">
