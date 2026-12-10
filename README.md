@@ -1,4 +1,4 @@
-# Why-Now Engine
+# Kairo · Why-Now Engine
 
 **Job titles tell you who *could* buy. Signals tell you who needs it *now*, with receipts.**
 
