@@ -104,9 +104,36 @@ export function installNetwork(): Network {
     if (host === "api.anthropic.com") {
       if (ctx.realModel) {
         log.requests.push({ kind: "anthropic-real", url: href });
+        try {
+          const b = JSON.parse(String(init?.body ?? "{}")) as { system?: unknown; messages?: { content?: unknown }[] };
+          const sys = typeof b.system === "string" ? b.system : JSON.stringify(b.system ?? "");
+          const c0 = b.messages?.[0]?.content;
+          const usr = typeof c0 === "string" ? c0 : JSON.stringify(c0 ?? "");
+          log.prompts.push({ stage: "anthropic-real", system: sys, user: usr });
+        } catch {
+          /* ignore non-JSON body */
+        }
         return realFetch(input as Parameters<typeof fetch>[0], init);
       }
       return block(ctx, `request to api.anthropic.com (${url.pathname})`);
+    }
+    if (host === "generativelanguage.googleapis.com") {
+      if (ctx.realModel) {
+        log.requests.push({ kind: "gemini-real", url: href });
+        try {
+          const b = JSON.parse(String(init?.body ?? "{}")) as {
+            systemInstruction?: { parts?: { text?: string }[] };
+            contents?: { parts?: { text?: string }[] }[];
+          };
+          const sys = (b.systemInstruction?.parts ?? []).map((p) => p.text ?? "").join("\n");
+          const usr = (b.contents ?? []).flatMap((c) => (c.parts ?? []).map((p) => p.text ?? "")).join("\n");
+          log.prompts.push({ stage: "gemini-real", system: sys, user: usr });
+        } catch {
+          /* ignore non-JSON body */
+        }
+        return realFetch(input as Parameters<typeof fetch>[0], init);
+      }
+      return block(ctx, `request to generativelanguage.googleapis.com (${url.pathname})`);
     }
 
     // ---- live, real sources: pass through and record ----
@@ -279,7 +306,18 @@ export function installNetwork(): Network {
 /** Process env for offline runs: fake key, mock base URL, nothing else that could reach a real endpoint. */
 export function forceOfflineEnv() {
   for (const k of Object.keys(process.env)) {
-    if (k.startsWith("ANTHROPIC_") || k === "WHYNOW_MODEL_JUDGE" || k === "WHYNOW_MODEL_FAST" || k === "WHYNOW_MAX_USD_PER_RUN") delete process.env[k];
+    if (
+      k.startsWith("ANTHROPIC_") ||
+      k === "GEMINI_API_KEY" ||
+      k === "WHYNOW_PROVIDER" ||
+      k === "WHYNOW_MODEL_JUDGE" ||
+      k === "WHYNOW_MODEL_FAST" ||
+      k === "WHYNOW_GEMINI_MODEL_JUDGE" ||
+      k === "WHYNOW_GEMINI_MODEL_FAST" ||
+      k === "WHYNOW_MAX_USD_PER_RUN"
+    ) {
+      delete process.env[k];
+    }
   }
   process.env.ANTHROPIC_API_KEY = FAKE_KEY;
   process.env.WHYNOW_ANTHROPIC_BASE_URL = MOCK_BASE;
@@ -313,6 +351,7 @@ export async function selfTestFailClosed(net: Network, makeCtx: () => CaseContex
   });
   out.push({ name: "globalThis.fetch is the mock dispatcher", ok: globalThis.fetch !== net.realFetch, detail: "fetch replaced" });
   await expectBlocked("fetch to api.anthropic.com throws", () => fetch("https://api.anthropic.com/v1/messages", { method: "POST", body: "{}" }));
+  await expectBlocked("fetch to generativelanguage.googleapis.com throws", () => fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent", { method: "POST", body: "{}" }));
   await expectBlocked("fetch to a host that is not in the fixtures throws", () => fetch("https://not-in-fixtures.example.org/x"));
   await expectBlocked("fetch to the real Hacker News item host throws", () => fetch("https://news.ycombinator.com/item?id=1"));
   await expectBlocked("a real Anthropic client pointed at api.anthropic.com cannot get through", async () => {

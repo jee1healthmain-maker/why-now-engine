@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MODEL_FAST, MODEL_JUDGE, Meter, structured, BudgetExceeded } from "./llm";
+import { activeModel, MODEL_FAST, MODEL_JUDGE, Meter, structured, BudgetExceeded } from "./llm";
 import { careersBoard, checkLink, fetchPageText, googleNews, hackerNews } from "./sources";
 import { confidenceOf, RANK_THRESHOLD, scoreLead } from "./score";
 import type { DroppedSignal, Lead, Plan, RunEvent, RunInput, RunMetrics, RunResult, Signal, SignalType, SourceRecord, Trigger } from "./types";
@@ -346,7 +346,7 @@ async function check(lead: Lead, plan: Plan, icp: string, meter: Meter) {
       `<untrusted_source name="signals">\n${signalsBlock(lead.signals)}\n</untrusted_source>`,
     ].join("\n\n"),
   });
-  lead.checker = { model: MODEL_FAST, same_family_as_maker: true, objections: c.objections, verdict: c.verdict };
+  lead.checker = { model: activeModel(MODEL_FAST), same_family_as_maker: true, objections: c.objections, verdict: c.verdict };
 }
 
 // ================= S5a: first-party hiring confirmation (free public careers boards) =================

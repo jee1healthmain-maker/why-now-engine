@@ -106,15 +106,15 @@ async function main() {
   const live = LIVE;
   if (live) {
     // Live runs read the key from the environment or, if absent, from .env.local (never printed).
-    if (!process.env.ANTHROPIC_API_KEY) {
+    if (!process.env.ANTHROPIC_API_KEY && !process.env.GEMINI_API_KEY) {
       try {
         process.loadEnvFile(path.join(ROOT, ".env.local"));
       } catch {
         /* handled below */
       }
     }
-    if (!process.env.ANTHROPIC_API_KEY) {
-      console.error("--live needs ANTHROPIC_API_KEY (environment or .env.local). Nothing was run and nothing was spent.");
+    if (!process.env.ANTHROPIC_API_KEY && !process.env.GEMINI_API_KEY) {
+      console.error("--live needs ANTHROPIC_API_KEY or GEMINI_API_KEY (environment or .env.local). Nothing was run and nothing was spent.");
       process.exit(2);
     }
     delete process.env.WHYNOW_ANTHROPIC_BASE_URL;
